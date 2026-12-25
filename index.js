@@ -233,6 +233,9 @@ function endGame() {
 function renderAll() {
     renderPreview();
     renderFab();
+    if ($('#lotto_panel').hasClass('lotto-open')) {
+        renderPanelBody();
+    }
 }
 
 // ---- Панель настроек ----
