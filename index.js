@@ -34,6 +34,17 @@ function winKindRu(kind) {
     return (WIN_KIND[kind] && WIN_KIND[kind].ru) || kind;
 }
 
+function placeLabelRu(place) {
+    return place + '-е место';
+}
+
+function placeLabelEn(place) {
+    if (place === 1) return '1st place';
+    if (place === 2) return '2nd place';
+    if (place === 3) return '3rd place';
+    return place + 'th place';
+}
+
 function defaultSettings() {
     return {
         players: [],        // [{ name: string, cards: [[3×9], ...], isMe: bool }]
@@ -113,8 +124,9 @@ function cardSatisfies(card, closed, cond) {
 }
 
 // Победа разыгрывается по порядку выпавших бочонков: кто закрылся первым — тот и выиграл.
-// Закрывшиеся на одном и том же бочонке считаются одновременно (ничья).
-function checkWinners(s) {
+// Закрывшиеся на одном и том же бочонке считаются одновременно (ничья) и получают одно место.
+// Игра не останавливается на первом победителе: продолжение ходов определяет 2-е, 3-е и т.д. места.
+function recomputeWinners(s) {
     const cond = s.winCondition || 'full';
     const kind = KIND_BY_COND[cond] || cond;
     const closed = new Set();
@@ -132,12 +144,19 @@ function checkWinners(s) {
             }
         });
         if (newly.length) {
+            // Все закрывшиеся на этом бочонке делят одно место (ничья).
+            const place = winners.length + 1;
+            newly.forEach(w => { w.place = place; });
             winners.push(...newly);
-            break; // первый закрывшийся заканчивает игру — дальше не разыгрываем
         }
     }
-    s.winners = winners;
     return winners;
+}
+
+// Полный пересчёт всех мест (стабильно по порядку бочонков).
+function checkWinners(s) {
+    s.winners = recomputeWinners(s);
+    return s.winners;
 }
 
 // ---- Промпт ----
@@ -177,10 +196,15 @@ function buildPrompt() {
     }
 
     if (s.winners.length) {
-        const desc = s.winners.map(w => w.player + ' — ' + ((WIN_KIND[w.kind] && WIN_KIND[w.kind].en) || w.kind)
+        const desc = s.winners.map(w => placeLabelEn(w.place) + ': ' + w.player + ' — '
+            + ((WIN_KIND[w.kind] && WIN_KIND[w.kind].en) || w.kind)
             + (w.barrel ? ' (on barrel ' + w.barrel + ')' : '')).join('; ');
         lines.push('');
-        lines.push('[WINNER] ' + desc + '.');
+        lines.push('[WINNERS] ' + desc + '.');
+        const wonCount = new Set(s.winners.map(w => w.playerIndex)).size;
+        if (wonCount < s.players.length && s.bag.length > 0) {
+            lines.push('The game is not over yet — keep drawing barrels to determine the remaining places.');
+        }
     }
 
     lines.push('');
@@ -320,8 +344,8 @@ function renderPreview() {
         $status.append('<div class="lotto-lastdraw">Последний ход: ' + s.lastDraw.join(', ') + '</div>');
     }
     if (s.winners.length) {
-        $status.append('<div class="lotto-win">Победа: '
-            + s.winners.map(w => escapeHtml(w.player) + ' — ' + winKindRu(w.kind)
+        $status.append('<div class="lotto-win">Места: '
+            + s.winners.map(w => placeLabelRu(w.place) + ': ' + escapeHtml(w.player) + ' — ' + winKindRu(w.kind)
                 + (w.barrel ? ' (бочонок ' + w.barrel + ')' : '')).join('; ') + '</div>');
     }
     $prev.append($status);
@@ -661,8 +685,8 @@ function renderPanelBody() {
         $status.append('<div class="lotto-panel-lastdraw">Бочонки этого хода: ' + s.lastDraw.join(', ') + '</div>');
     }
     if (s.winners.length) {
-        $status.append('<div class="lotto-panel-win">🏆 '
-            + s.winners.map(w => escapeHtml(w.player) + ' — ' + winKindRu(w.kind)
+        $status.append('<div class="lotto-panel-win">'
+            + s.winners.map(w => '🏆 ' + placeLabelRu(w.place) + ': ' + escapeHtml(w.player) + ' — ' + winKindRu(w.kind)
                 + (w.barrel ? ' (бочонок ' + w.barrel + ')' : '')).join('; ') + '</div>');
     }
     $body.append($status);
