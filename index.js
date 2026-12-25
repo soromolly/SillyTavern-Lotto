@@ -15,9 +15,10 @@ const MAX_BARRELS = 10;
 
 function defaultSettings() {
     return {
-        players: [],        // [{ name: string, cards: [[3×9], ...] }]
+        players: [],        // [{ name: string, cards: [[3×9], ...], isMe: bool }]
         cardsPerPlayer: 1,  // 1..5
         barrelsPerDraw: 3,  // 1..10
+        widgetEnabled: true,
         bag: [],            // оставшиеся бочонки 1..90
         drawn: [],          // все выпавшие бочонки по порядку
         lastDraw: [],       // бочонки, выпавшие в последний ход
@@ -54,14 +55,9 @@ function newBag() {
     return shuffle(bag);
 }
 
-// Сколько бочонков реально можно вытянуть сейчас.
-function drawableCount(s) {
-    return Math.min(s.barrelsPerDraw, s.bag.length);
-}
-
 function drawBarrels(s) {
     if (s.status !== 'playing') return [];
-    const n = drawableCount(s);
+    const n = Math.min(s.barrelsPerDraw, s.bag.length);
     const drawn = s.bag.slice(0, n);
     s.bag = s.bag.slice(n);
     s.drawn = s.drawn.concat(drawn);
@@ -69,13 +65,12 @@ function drawBarrels(s) {
     return drawn;
 }
 
-// ---- Определение закрытых чисел и победы ----
+// ---- Победа ----
 
 function drawnSet(s) {
     return new Set(s.drawn);
 }
 
-// По карточке и набору выпавших чисел: какие ряды закрыты и закрыта ли вся карточка.
 function cardStatus(card, closed) {
     const rows = card.map(row => row.every(n => n === 0 || closed.has(n)));
     const full = card.every((row, r) => rows[r]);
@@ -159,7 +154,59 @@ function refreshPrompt() {
     }
 }
 
-// ---- UI ----
+// ---- Действия (общие для панели и виджета) ----
+
+function startGame() {
+    const s = getSettings();
+    s.players.forEach((p, i) => {
+        const $name = $('#lotto-players-box .lotto-player-name[data-index="' + i + '"]');
+        p.name = String($name.val() || '').trim() || ('Игрок ' + (i + 1));
+        p.isMe = !!$('#lotto-me-' + i).prop('checked');
+    });
+    s.cardsPerPlayer = Math.min(Math.max(parseInt($('#lotto-cards-per-player').val(), 10) || 1, 1), MAX_CARDS);
+    s.barrelsPerDraw = Math.min(Math.max(parseInt($('#lotto-barrels-per-draw').val(), 10) || 1, 1), MAX_BARRELS);
+
+    for (const p of s.players) {
+        p.cards = [];
+        for (let c = 0; c < s.cardsPerPlayer; c++) p.cards.push(generateCard());
+    }
+    s.bag = newBag();
+    s.drawn = [];
+    s.lastDraw = [];
+    s.winners = [];
+    s.status = 'playing';
+    save();
+    refreshPrompt();
+    renderAll();
+}
+
+function drawTurn() {
+    const s = getSettings();
+    if (s.status !== 'playing') return;
+    if (s.bag.length > 0) drawBarrels(s);
+    else s.lastDraw = [];
+    checkWinners(s);
+    save();
+    refreshPrompt();
+    renderAll();
+}
+
+function endGame() {
+    const s = getSettings();
+    s.status = 'idle';
+    s.lastDraw = [];
+    s.winners = [];
+    save();
+    refreshPrompt();
+    renderAll();
+}
+
+function renderAll() {
+    renderPreview();
+    renderWidget();
+}
+
+// ---- Панель настроек ----
 
 function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, ch => ({
@@ -171,17 +218,23 @@ function renderPlayersInputs() {
     const s = getSettings();
     const count = Math.min(Math.max(parseInt($('#lotto-players-count').val(), 10) || 1, 1), MAX_PLAYERS);
     const prev = {};
-    s.players.forEach((p, i) => { prev[i] = p.name; });
+    s.players.forEach((p, i) => { prev[i] = p; });
 
     s.players = [];
     for (let i = 0; i < count; i++) {
-        s.players.push({ name: prev[i] || ('Игрок ' + (i + 1)), cards: [] });
+        s.players.push({
+            name: (prev[i] && prev[i].name) || ('Игрок ' + (i + 1)),
+            cards: (prev[i] && prev[i].cards) || [],
+            isMe: (prev[i] && prev[i].isMe) || (i === 0 && !s.players.some(pp => pp.isMe)),
+        });
     }
     save();
 
     const $box = $('#lotto-players-box').empty();
     s.players.forEach((p, i) => {
         const $row = $('<div class="lotto-player-row"></div>');
+        $('<label class="lotto-me-label" title="Это вы в игре — виджет покажет эти карточки"><input type="radio" name="lotto-me" id="lotto-me-' + i + '" '
+            + (p.isMe ? 'checked ' : '') + '/> Я</label>').appendTo($row);
         $('<input type="text" class="text_pole lotto-player-name" '
             + 'data-index="' + i + '" placeholder="Имя игрока ' + (i + 1) + '" />')
             .val(p.name)
@@ -213,20 +266,21 @@ function renderPreview() {
     $prev.append($status);
 
     for (const p of s.players) {
-        const $name = $('<div class="lotto-player"></div>').text(p.name);
+        const $name = $('<div class="lotto-player"></div>').text(p.name + (p.isMe ? ' (вы)' : ''));
         $prev.append($name);
-        p.cards.forEach((card, i) => {
-            const $card = $(renderCardHTML(card, closed));
-            $prev.append($card);
-        });
+        p.cards.forEach(card => $prev.append($(renderCardHTML(card, closed))));
     }
 }
 
 function renderUI() {
     const s = getSettings();
 
-    let html = '<div id="lotto-extension-container">';
-    html += '<div class="lotto-title">Русское лото</div>';
+    let html = '';
+    html += '<div class="inline-drawer">';
+    html += '  <div class="inline-drawer-toggle inline-drawer-header">'
+        + '<i class="inline-drawer-icon fa-solid fa-circle-chevron-up up"></i>'
+        + '<span>🎲 Лото</span></div>';
+    html += '  <div class="inline-drawer-content" style="display:block;">';
 
     html += '<div class="lotto-field"><label>Игроков (1–' + MAX_PLAYERS + ')</label>'
         + '<input id="lotto-players-count" type="number" min="1" max="' + MAX_PLAYERS + '" '
@@ -248,6 +302,9 @@ function renderUI() {
     }
     html += '</select></div>';
 
+    html += '<div class="lotto-field"><label>Показывать плавающий виджет в чате</label>'
+        + '<input id="lotto-widget-enabled" type="checkbox" ' + (s.widgetEnabled ? 'checked' : '') + ' /></div>';
+
     html += '<div class="lotto-buttons">'
         + '<button id="lotto-btn-new" class="menu_button type_primary">Новая игра</button>'
         + '<button id="lotto-btn-draw" class="menu_button">Потянуть бочонки</button>'
@@ -255,6 +312,8 @@ function renderUI() {
         + '</div>';
 
     html += '<div id="lotto-preview" class="lotto-preview"></div>';
+
+    html += '  </div>';
     html += '</div>';
 
     let container = $('#lotto-extension-container');
@@ -268,6 +327,7 @@ function renderUI() {
     renderPreview();
 
     $('#lotto-players-count').on('change', renderPlayersInputs);
+
     $('#lotto-players-box').on('change', '.lotto-player-name', function () {
         const i = parseInt($(this).data('index'), 10);
         const s = getSettings();
@@ -275,6 +335,15 @@ function renderUI() {
         save();
         refreshPrompt();
         renderPreview();
+        renderWidget();
+    });
+
+    $('#lotto-players-box').on('change', 'input[name="lotto-me"]', function () {
+        const s = getSettings();
+        s.players.forEach((p, i) => { p.isMe = $('#lotto-me-' + i).prop('checked'); });
+        save();
+        renderPreview();
+        renderWidget();
     });
 
     $('#lotto-cards-per-player').on('change', function () {
@@ -289,52 +358,98 @@ function renderUI() {
         save();
     });
 
-    $('#lotto-btn-new').on('click', function () {
+    $('#lotto-widget-enabled').on('change', function () {
         const s = getSettings();
-        s.players.forEach((p, i) => {
-            const $name = $('#lotto-players-box .lotto-player-name[data-index="' + i + '"]');
-            p.name = String($name.val() || '').trim() || ('Игрок ' + (i + 1));
-        });
-        s.cardsPerPlayer = Math.min(Math.max(parseInt($('#lotto-cards-per-player').val(), 10) || 1, 1), MAX_CARDS);
-        s.barrelsPerDraw = Math.min(Math.max(parseInt($('#lotto-barrels-per-draw').val(), 10) || 1, 1), MAX_BARRELS);
-
-        for (const p of s.players) {
-            p.cards = [];
-            for (let c = 0; c < s.cardsPerPlayer; c++) p.cards.push(generateCard());
-        }
-        s.bag = newBag();
-        s.drawn = [];
-        s.lastDraw = [];
-        s.winners = [];
-        s.status = 'playing';
+        s.widgetEnabled = !!$(this).prop('checked');
         save();
-        refreshPrompt();
-        renderPreview();
+        renderWidget();
     });
 
-    $('#lotto-btn-draw').on('click', function () {
-        const s = getSettings();
-        if (s.status !== 'playing') return;
-        if (s.bag.length === 0) {
-            s.lastDraw = [];
-        } else {
-            drawBarrels(s);
-        }
-        checkWinners(s);
-        save();
-        refreshPrompt();
-        renderPreview();
-    });
+    $('#lotto-btn-new').on('click', startGame);
+    $('#lotto-btn-draw').on('click', drawTurn);
+    $('#lotto-btn-end').on('click', endGame);
+}
 
-    $('#lotto-btn-end').on('click', function () {
+// ---- Плавающий виджет ----
+
+function myPlayer(s) {
+    return s.players.find(p => p.isMe) || s.players[0] || null;
+}
+
+function ensureWidget() {
+    if ($('#lotto-widget').length) return;
+    const html = '' +
+        '<div id="lotto-widget" class="lotto-widget" style="display:none;">' +
+        '  <div class="lotto-widget-header">' +
+        '    <i class="fa-solid fa-dice"></i>' +
+        '    <span>Лото</span>' +
+        '    <button id="lotto-widget-hide" class="lotto-widget-hide" title="Скрыть виджет (включить можно в настройках)">✕</button>' +
+        '  </div>' +
+        '  <div class="lotto-widget-body"></div>' +
+        '</div>';
+    $('body').append(html);
+
+    // Перетаскивание за шапку (jQuery UI + touch-punch для телефона).
+    try {
+        $('#lotto-widget').draggable({ handle: '.lotto-widget-header', containment: 'window' });
+    } catch (e) { /* без перетаскивания, если UI недоступен */ }
+
+    $('#lotto-widget-hide').on('click', function () {
         const s = getSettings();
-        s.status = 'idle';
-        s.lastDraw = [];
-        s.winners = [];
+        s.widgetEnabled = false;
         save();
-        refreshPrompt();
-        renderPreview();
+        $('#lotto-widget-enabled').prop('checked', false);
+        renderWidget();
     });
+}
+
+function renderWidget() {
+    const s = getSettings();
+    ensureWidget();
+    const $w = $('#lotto-widget');
+    const $body = $('#lotto-widget .lotto-widget-body').empty();
+
+    if (!s.widgetEnabled) {
+        $w.hide();
+        return;
+    }
+
+    const closed = drawnSet(s);
+    const me = myPlayer(s);
+
+    if (s.status !== 'playing') {
+        $body.append('<div class="lotto-widget-hint">Игра не начата.</div>');
+        $('<button class="menu_button lotto-widget-btn">Начать игру</button>')
+            .on('click', startGame)
+            .appendTo($body);
+        $w.show();
+        return;
+    }
+
+    const $status = $('<div class="lotto-widget-status"></div>');
+    $status.append('Выпало: ' + s.drawn.length + ' / 90');
+    if (s.lastDraw.length) {
+        $status.append('<div class="lotto-widget-lastdraw">Бочонки: ' + s.lastDraw.join(', ') + '</div>');
+    }
+    if (s.winners.length) {
+        $status.append('<div class="lotto-widget-win">🏆 '
+            + s.winners.map(w => escapeHtml(w.player) + ' — ' + w.kind).join('; ') + '</div>');
+    }
+    $body.append($status);
+
+    if (me) {
+        $body.append('<div class="lotto-widget-label">Ваши карточки (' + escapeHtml(me.name) + ')</div>');
+        me.cards.forEach(card => $body.append($(renderCardHTML(card, closed))));
+    }
+
+    const $buttons = $('<div class="lotto-widget-buttons"></div>');
+    $('<button class="menu_button lotto-widget-btn">Вытянуть бочонки</button>')
+        .on('click', drawTurn).appendTo($buttons);
+    $('<button class="menu_button lotto-widget-btn">Завершить</button>')
+        .on('click', endGame).appendTo($buttons);
+    $body.append($buttons);
+
+    $w.show();
 }
 
 // ---- Инициализация ----
@@ -346,16 +461,16 @@ jQuery(async () => {
 
     if (typeof eventSource?.on === 'function') {
         eventSource.on(event_types.APP_READY, () => {
-            // Панель настроек рисуется в #extensions_settings, который к моменту APP_READY уже есть.
             renderUI();
+            renderWidget();
         });
         eventSource.on(event_types.CHAT_CHANGED, () => {
-            // Состояние игры хранится глобально, не привязано к чату.
+            // Состояние игры глобально, не привязано к чату.
         });
     }
 
-    // Если #extensions_settings уже есть (повторная загрузка), рисуем сразу.
     if ($('#extensions_settings').length) {
         renderUI();
+        renderWidget();
     }
 });

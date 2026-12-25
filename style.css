@@ -28,3 +28,123 @@
     max-height: 60vh;
     overflow-y: auto;
 }
+.lotto-field {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+.lotto-player-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+.lotto-me-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.85em;
+    opacity: 0.85;
+    white-space: nowrap;
+}
+.lotto-buttons {
+    display: flex;
+    gap: 6px;
+    margin: 8px 0;
+    flex-wrap: wrap;
+}
+.lotto-hint {
+    opacity: 0.7;
+    font-style: italic;
+    padding: 6px 0;
+}
+.lotto-status {
+    margin: 6px 0;
+}
+.lotto-lastdraw {
+    font-weight: 600;
+    margin-top: 2px;
+}
+.lotto-win {
+    color: #fbbf24;
+    font-weight: 700;
+    margin-top: 4px;
+}
+
+/* Плавающий виджет */
+.lotto-widget {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 10000;
+    width: 260px;
+    max-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--SmartThemeBlurTintColor, rgba(20, 20, 25, 0.95));
+    border: 1px solid var(--SmartThemeBorderColor, #555);
+    border-radius: 10px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+}
+.lotto-widget-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    cursor: move;
+    user-select: none;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.06);
+}
+.lotto-widget-header span {
+    flex: 1;
+}
+.lotto-widget-hide {
+    background: none;
+    border: none;
+    color: inherit;
+    opacity: 0.6;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    padding: 2px 4px;
+}
+.lotto-widget-hide:hover {
+    opacity: 1;
+}
+.lotto-widget-body {
+    padding: 10px;
+    overflow-y: auto;
+}
+.lotto-widget-hint {
+    opacity: 0.7;
+    font-style: italic;
+    margin-bottom: 8px;
+}
+.lotto-widget-status {
+    margin-bottom: 6px;
+}
+.lotto-widget-lastdraw {
+    font-weight: 600;
+    margin-top: 2px;
+}
+.lotto-widget-win {
+    color: #fbbf24;
+    font-weight: 700;
+    margin-top: 4px;
+}
+.lotto-widget-label {
+    font-weight: 700;
+    margin: 8px 0 2px;
+}
+.lotto-widget-buttons {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+.lotto-widget-btn {
+    flex: 1;
+    justify-content: center;
+}
