@@ -592,7 +592,7 @@ function ensurePanel() {
         '</aside>'
     );
 
-    $('#lotto_overlay').on('click', () => openPanel(false));
+    $('#lotto_overlay').on('pointerdown click', () => openPanel(false));
     $('#lotto_panel_close').on('click', () => openPanel(false));
     $(document).on('keydown', (e) => {
         if (e.key === 'Escape' && $('#lotto_panel').hasClass('lotto-open')) openPanel(false);
