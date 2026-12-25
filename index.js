@@ -165,8 +165,9 @@ function startGame() {
     s.players.forEach((p, i) => {
         const $name = $('#lotto-players-box .lotto-player-name[data-index="' + i + '"]');
         p.name = String($name.val() || '').trim() || ('Игрок ' + (i + 1));
-        p.isMe = !!$('#lotto-me-' + i).prop('checked');
     });
+    const meIdx = parseInt($('#lotto-me-select').val(), 10);
+    s.players.forEach((p, i) => { p.isMe = (i === meIdx); });
     s.cardsPerPlayer = Math.min(Math.max(parseInt($('#lotto-cards-per-player').val(), 10) || 1, 1), MAX_CARDS);
     s.barrelsPerDraw = Math.min(Math.max(parseInt($('#lotto-barrels-per-draw').val(), 10) || 1, 1), MAX_BARRELS);
 
@@ -242,13 +243,18 @@ function renderPlayersInputs() {
     const $box = $('#lotto-players-box').empty();
     s.players.forEach((p, i) => {
         const $row = $('<div class="lotto-player-row"></div>');
-        $('<label class="lotto-me-label" title="Это вы в игре — виджет покажет эти карточки"><input type="radio" name="lotto-me" id="lotto-me-' + i + '" '
-            + (p.isMe ? 'checked ' : '') + '/> Я</label>').appendTo($row);
+        $row.append('<span class="lotto-player-index">' + (i + 1) + '.</span>');
         $('<input type="text" class="text_pole lotto-player-name" '
             + 'data-index="' + i + '" placeholder="Имя игрока ' + (i + 1) + '" />')
             .val(p.name)
             .appendTo($row);
         $box.append($row);
+    });
+
+    const $me = $('#lotto-me-select').empty();
+    s.players.forEach((p, i) => {
+        $me.append('<option value="' + i + '"' + (p.isMe ? ' selected' : '') + '>'
+            + escapeHtml(p.name || ('Игрок ' + (i + 1))) + '</option>');
     });
 }
 
@@ -294,6 +300,9 @@ function renderUI() {
     html += '<div class="lotto-field"><label>Игроков (1–' + MAX_PLAYERS + ')</label>'
         + '<input id="lotto-players-count" type="number" min="1" max="' + MAX_PLAYERS + '" '
         + 'value="' + Math.max(s.players.length, 1) + '" class="text_pole" /></div>';
+
+    html += '<div class="lotto-field"><label>Вы играете за</label>'
+        + '<select id="lotto-me-select" class="text_pole"></select></div>';
 
     html += '<div id="lotto-players-box"></div>';
 
@@ -341,16 +350,20 @@ function renderUI() {
         const i = parseInt($(this).data('index'), 10);
         const s = getSettings();
         if (s.players[i]) { s.players[i].name = String($(this).val() || '').trim(); }
+        const $opt = $('#lotto-me-select option[value="' + i + '"]');
+        if ($opt.length) $opt.text(s.players[i].name || ('Игрок ' + (i + 1)));
         save();
         refreshPrompt();
         renderPreview();
         renderFab();
     });
 
-    $('#lotto-players-box').on('change', 'input[name="lotto-me"]', function () {
+    $('#lotto-me-select').on('change', function () {
         const s = getSettings();
-        s.players.forEach((p, i) => { p.isMe = $('#lotto-me-' + i).prop('checked'); });
+        const idx = parseInt($(this).val(), 10);
+        s.players.forEach((p, i) => { p.isMe = (i === idx); });
         save();
+        refreshPrompt();
         renderPreview();
         renderFab();
     });
@@ -438,6 +451,11 @@ function setFabDefault() {
     saveFabPosPx(left, top);
 }
 
+function setFabActive(on) {
+    const fab = document.getElementById('lotto_fab');
+    if (fab) fab.classList.toggle('lotto-active', on);
+}
+
 function myPlayer(s) {
     return s.players.find(p => p.isMe) || s.players[0] || null;
 }
@@ -487,6 +505,7 @@ function initFabDrag() {
         if (moved) {
             saveFabPosPx(parseInt(fab.style.left) || 0, parseInt(fab.style.top) || 0);
             lastFabDragTs = Date.now();
+            setFabActive(false);
         }
         moved = false; fab.classList.remove('lotto-dragging');
     };
@@ -499,6 +518,7 @@ function initFabDrag() {
         fab.style.left = p.left + 'px'; fab.style.top = p.top + 'px';
         fab.style.right = fab.style.bottom = 'auto';
         sx = ev.clientX; sy = ev.clientY; sl = p.left; st = p.top; moved = false;
+        setFabActive(true);
         try { handle.setPointerCapture(ev.pointerId); } catch {}
         document.addEventListener('pointermove', onMove, { passive: false });
         document.addEventListener('pointerup', onEnd, { passive: true });
@@ -549,10 +569,12 @@ function openPanel(open) {
         document.getElementById('lotto_overlay').style.display = 'block';
         panel.classList.add('lotto-open');
         panel.setAttribute('aria-hidden', 'false');
+        setFabActive(true);
     } else {
         panel.classList.remove('lotto-open');
         panel.setAttribute('aria-hidden', 'true');
         document.getElementById('lotto_overlay').style.display = 'none';
+        setFabActive(false);
     }
 }
 
