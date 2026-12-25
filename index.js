@@ -101,25 +101,43 @@ function cardStatus(card, closed) {
     return { rows, full };
 }
 
+const KIND_BY_COND = { row: 'row', twoRows: 'two_rows', full: 'full' };
+
+function cardSatisfies(card, closed, cond) {
+    const st = cardStatus(card, closed);
+    if (cond === 'full') return st.full;
+    const n = st.rows.filter(Boolean).length;
+    if (cond === 'twoRows') return n >= 2;
+    if (cond === 'row') return n >= 1;
+    return false;
+}
+
+// Победа разыгрывается по порядку выпавших бочонков: кто закрылся первым — тот и выиграл.
+// Закрывшиеся на одном и том же бочонке считаются одновременно (ничья).
 function checkWinners(s) {
-    const closed = drawnSet(s);
     const cond = s.winCondition || 'full';
-    const wins = [];
-    for (const p of s.players) {
-        for (let ci = 0; ci < p.cards.length; ci++) {
-            const st = cardStatus(p.cards[ci], closed);
-            const closedRows = st.rows.filter(Boolean).length;
-            if (cond === 'full' && st.full) {
-                wins.push({ player: p.name, kind: 'full', card: ci });
-            } else if (cond === 'twoRows' && closedRows >= 2) {
-                wins.push({ player: p.name, kind: 'two_rows', card: ci });
-            } else if (cond === 'row' && closedRows >= 1) {
-                wins.push({ player: p.name, kind: 'row', card: ci });
+    const kind = KIND_BY_COND[cond] || cond;
+    const closed = new Set();
+    const winners = [];
+    const wonPlayers = new Set();
+    for (const barrel of s.drawn) {
+        closed.add(barrel);
+        const newly = [];
+        s.players.forEach((p, pi) => {
+            if (wonPlayers.has(pi)) return;
+            const ci = p.cards.findIndex(card => cardSatisfies(card, closed, cond));
+            if (ci >= 0) {
+                wonPlayers.add(pi);
+                newly.push({ playerIndex: pi, player: p.name, kind, card: ci, barrel });
             }
+        });
+        if (newly.length) {
+            winners.push(...newly);
+            break; // первый закрывшийся заканчивает игру — дальше не разыгрываем
         }
     }
-    s.winners = wins;
-    return wins;
+    s.winners = winners;
+    return winners;
 }
 
 // ---- Промпт ----
@@ -159,7 +177,8 @@ function buildPrompt() {
     }
 
     if (s.winners.length) {
-        const desc = s.winners.map(w => w.player + ' — ' + ((WIN_KIND[w.kind] && WIN_KIND[w.kind].en) || w.kind)).join('; ');
+        const desc = s.winners.map(w => w.player + ' — ' + ((WIN_KIND[w.kind] && WIN_KIND[w.kind].en) || w.kind)
+            + (w.barrel ? ' (on barrel ' + w.barrel + ')' : '')).join('; ');
         lines.push('');
         lines.push('[WINNER] ' + desc + '.');
     }
@@ -302,7 +321,8 @@ function renderPreview() {
     }
     if (s.winners.length) {
         $status.append('<div class="lotto-win">Победа: '
-            + s.winners.map(w => escapeHtml(w.player) + ' — ' + winKindRu(w.kind)).join('; ') + '</div>');
+            + s.winners.map(w => escapeHtml(w.player) + ' — ' + winKindRu(w.kind)
+                + (w.barrel ? ' (бочонок ' + w.barrel + ')' : '')).join('; ') + '</div>');
     }
     $prev.append($status);
 
@@ -642,7 +662,8 @@ function renderPanelBody() {
     }
     if (s.winners.length) {
         $status.append('<div class="lotto-panel-win">🏆 '
-            + s.winners.map(w => escapeHtml(w.player) + ' — ' + winKindRu(w.kind)).join('; ') + '</div>');
+            + s.winners.map(w => escapeHtml(w.player) + ' — ' + winKindRu(w.kind)
+                + (w.barrel ? ' (бочонок ' + w.barrel + ')' : '')).join('; ') + '</div>');
     }
     $body.append($status);
 
