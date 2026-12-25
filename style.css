@@ -1,150 +1,268 @@
-.lotto-card {
-    border-collapse: collapse;
-    margin: 6px 0;
+/* ===== Лото: настройки ===== */
+
+#lotto-extension-container .inline-drawer-header span {
+    flex: 1;
+    text-align: left;
 }
-.lotto-card td {
-    border: 1px solid #555;
-    width: 28px;
-    height: 28px;
-    text-align: center;
-    font-weight: 600;
-}
-.lotto-num {
-    background: #1b1b1b;
-    color: #eee;
-}
-.lotto-empty {
-    background: transparent;
-}
-.lotto-closed {
-    background: #4a7a4a;
-    color: #fff;
-}
-.lotto-player {
-    margin: 8px 0 4px;
-    font-weight: 700;
-}
-.lotto-preview {
-    max-height: 60vh;
-    overflow-y: auto;
-}
-.lotto-field {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-}
-.lotto-player-row {
+
+#lotto-extension-container .lotto-field {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 6px;
-}
-.lotto-me-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 0.85em;
-    opacity: 0.85;
-    white-space: nowrap;
-}
-.lotto-buttons {
-    display: flex;
-    gap: 6px;
-    margin: 8px 0;
-    flex-wrap: wrap;
-}
-.lotto-hint {
-    opacity: 0.7;
-    font-style: italic;
-    padding: 6px 0;
-}
-.lotto-status {
     margin: 6px 0;
 }
-.lotto-lastdraw {
-    font-weight: 600;
+
+#lotto-extension-container .lotto-field label {
+    flex: 1;
+}
+
+#lotto-extension-container .lotto-field input[type="number"],
+#lotto-extension-container .lotto-field select {
+    width: 120px;
+}
+
+#lotto-extension-container .lotto-player-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0;
+}
+
+#lotto-extension-container .lotto-me-label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+}
+
+#lotto-extension-container .lotto-player-name {
+    flex: 1;
+}
+
+#lotto-extension-container .lotto-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+#lotto-extension-container .lotto-buttons button {
+    flex: 1 1 auto;
+    justify-content: center;
+}
+
+#lotto-extension-container .lotto-hint {
+    color: var(--SmartThemeBodyColor, #888);
+    font-size: 0.9em;
+    margin: 4px 0;
+}
+
+#lotto-extension-container .lotto-status {
+    margin: 8px 0 4px;
+}
+
+#lotto-extension-container .lotto-lastdraw {
     margin-top: 2px;
 }
-.lotto-win {
-    color: #fbbf24;
-    font-weight: 700;
+
+#lotto-extension-container .lotto-win {
+    color: var(--SmartThemeEmColor, #dcaa5a);
     margin-top: 4px;
 }
 
-/* Плавающий виджет */
-.lotto-widget {
-    position: fixed;
-    bottom: 20px;
-    right: 20px;
-    z-index: 10000;
-    width: 260px;
-    max-height: 70vh;
-    display: flex;
-    flex-direction: column;
-    background: var(--SmartThemeBlurTintColor, rgba(20, 20, 25, 0.95));
-    border: 1px solid var(--SmartThemeBorderColor, #555);
-    border-radius: 10px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
-    overflow: hidden;
-}
-.lotto-widget-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    cursor: move;
-    user-select: none;
-    font-weight: 700;
-    background: rgba(255, 255, 255, 0.06);
-}
-.lotto-widget-header span {
-    flex: 1;
-}
-.lotto-widget-hide {
-    background: none;
-    border: none;
-    color: inherit;
-    opacity: 0.6;
-    cursor: pointer;
-    font-size: 14px;
-    line-height: 1;
-    padding: 2px 4px;
-}
-.lotto-widget-hide:hover {
-    opacity: 1;
-}
-.lotto-widget-body {
-    padding: 10px;
-    overflow-y: auto;
-}
-.lotto-widget-hint {
-    opacity: 0.7;
-    font-style: italic;
-    margin-bottom: 8px;
-}
-.lotto-widget-status {
-    margin-bottom: 6px;
-}
-.lotto-widget-lastdraw {
-    font-weight: 600;
-    margin-top: 2px;
-}
-.lotto-widget-win {
-    color: #fbbf24;
-    font-weight: 700;
-    margin-top: 4px;
-}
-.lotto-widget-label {
-    font-weight: 700;
-    margin: 8px 0 2px;
-}
-.lotto-widget-buttons {
-    display: flex;
-    gap: 6px;
+#lotto-extension-container .lotto-player {
+    font-weight: bold;
     margin-top: 8px;
 }
-.lotto-widget-btn {
+
+/* ===== Карточки ===== */
+
+.lotto-card {
+    border-collapse: separate;
+    border-spacing: 2px;
+    border: 1px solid var(--SmartThemeBorderColor, #444);
+    border-radius: 6px;
+    background: var(--SmartThemeBlurTintColor, rgba(20, 20, 25, 0.6));
+    padding: 4px;
+    margin: 4px 6px 4px 0;
+    font-size: 0.85em;
+    line-height: 1.35;
+}
+
+.lotto-card td {
+    min-width: 24px;
+    height: 24px;
+    text-align: center;
+    padding: 1px 3px;
+    border-radius: 3px;
+}
+
+.lotto-card td.lotto-empty {
+    color: transparent;
+}
+
+.lotto-card td.lotto-closed {
+    background: var(--SmartThemeQuoteColor, #7a5f3a);
+    color: #fff;
+    font-weight: bold;
+}
+
+/* ===== Плавающая кнопка (FAB) ===== */
+
+#lotto_fab {
+    position: fixed;
+    z-index: 9500;
+    width: 56px;
+    height: 56px;
+    right: auto;
+    bottom: auto;
+}
+
+#lotto_fab_btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: none;
+    cursor: grab;
+    touch-action: none;
+    font-size: 24px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--SmartThemeQuoteColor, #7a5f3a);
+    color: #fff;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+#lotto_fab_btn:hover {
+    transform: scale(1.06);
+    box-shadow: 0 5px 16px rgba(0, 0, 0, 0.5);
+}
+
+#lotto_fab.lotto-dragging #lotto_fab_btn {
+    cursor: grabbing;
+    transform: scale(1.1);
+}
+
+#lotto_fab_count {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 5px;
+    border-radius: 11px;
+    background: var(--SmartThemeEmColor, #dcaa5a);
+    color: #1b1b1b;
+    font-size: 12px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+/* ===== Выдвижная панель ===== */
+
+#lotto_overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9600;
+    background: rgba(0, 0, 0, 0.45);
+}
+
+#lotto_panel {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    transform: translate(-50%, -120%);
+    width: min(92vw, 560px);
+    max-height: 88vh;
+    z-index: 9700;
+    background: var(--SmartThemeBlurTintColor, rgba(20, 20, 25, 0.97));
+    color: var(--SmartThemeBodyColor, #ddd);
+    border: 1px solid var(--SmartThemeBorderColor, #444);
+    border-top: none;
+    border-radius: 0 0 14px 14px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.28s ease;
+    overflow: hidden;
+}
+
+#lotto_panel.lotto-open {
+    transform: translate(-50%, 0);
+}
+
+#lotto_panel header {
+    flex: 0 0 auto;
+}
+
+.lotto-panel-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor, #444);
+}
+
+.lotto-panel-title {
+    font-weight: bold;
+}
+
+#lotto_panel_close {
+    background: none;
+    border: none;
+    color: var(--SmartThemeBodyColor, #ddd);
+    font-size: 18px;
+    cursor: pointer;
+    padding: 2px 6px;
+}
+
+#lotto_panel_close:hover {
+    color: var(--SmartThemeEmColor, #dcaa5a);
+}
+
+.lotto-panel-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 12px 14px;
+}
+
+.lotto-panel-hint {
+    color: var(--SmartThemeBodyColor, #888);
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+.lotto-panel-status {
+    margin-bottom: 8px;
+}
+
+.lotto-panel-lastdraw {
+    margin-top: 4px;
+}
+
+.lotto-panel-win {
+    color: var(--SmartThemeEmColor, #dcaa5a);
+    margin-top: 4px;
+}
+
+.lotto-panel-label {
+    font-weight: bold;
+    margin: 10px 0 4px;
+}
+
+.lotto-panel-buttons {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.lotto-panel-buttons button {
     flex: 1;
     justify-content: center;
 }

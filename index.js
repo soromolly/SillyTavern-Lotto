@@ -6,12 +6,16 @@ import {
     extension_prompt_types
 } from '../../../../script.js';
 import { extension_settings } from '../../../extensions.js';
-import { generateCard, renderCardHTML, COLUMN_RANGES } from './cardGenerator.js';
+import { generateCard, renderCardHTML } from './cardGenerator.js';
 
 const EXTENSION_NAME = 'st-lotto';
 const MAX_PLAYERS = 20;
 const MAX_CARDS = 5;
 const MAX_BARRELS = 10;
+
+const FAB_POS_KEY = 'lotto_fab_pos';
+const FAB_MARGIN = 8;
+const FAB_SIZE = 56;
 
 function defaultSettings() {
     return {
@@ -154,7 +158,7 @@ function refreshPrompt() {
     }
 }
 
-// ---- Действия (общие для панели и виджета) ----
+// ---- Действия ----
 
 function startGame() {
     const s = getSettings();
@@ -178,6 +182,7 @@ function startGame() {
     save();
     refreshPrompt();
     renderAll();
+    toastr.info('Игра начата — карточки розданы', 'Лото');
 }
 
 function drawTurn() {
@@ -203,7 +208,7 @@ function endGame() {
 
 function renderAll() {
     renderPreview();
-    renderWidget();
+    renderFab();
 }
 
 // ---- Панель настроек ----
@@ -222,11 +227,15 @@ function renderPlayersInputs() {
 
     s.players = [];
     for (let i = 0; i < count; i++) {
+        const old = prev[i];
         s.players.push({
-            name: (prev[i] && prev[i].name) || ('Игрок ' + (i + 1)),
-            cards: (prev[i] && prev[i].cards) || [],
-            isMe: (prev[i] && prev[i].isMe) || (i === 0 && !s.players.some(pp => pp.isMe)),
+            name: (old && old.name) || ('Игрок ' + (i + 1)),
+            cards: (old && old.cards) || [],
+            isMe: !!(old && old.isMe),
         });
+    }
+    if (s.players.length > 0 && !s.players.some(p => p.isMe)) {
+        s.players[0].isMe = true;
     }
     save();
 
@@ -278,8 +287,8 @@ function renderUI() {
     let html = '';
     html += '<div class="inline-drawer">';
     html += '  <div class="inline-drawer-toggle inline-drawer-header">'
-        + '<i class="inline-drawer-icon fa-solid fa-circle-chevron-up up"></i>'
-        + '<span>🎲 Лото</span></div>';
+        + '<span>🎲 Лото</span>'
+        + '<i class="inline-drawer-icon fa-solid fa-circle-chevron-up up"></i></div>';
     html += '  <div class="inline-drawer-content" style="display:block;">';
 
     html += '<div class="lotto-field"><label>Игроков (1–' + MAX_PLAYERS + ')</label>'
@@ -302,7 +311,7 @@ function renderUI() {
     }
     html += '</select></div>';
 
-    html += '<div class="lotto-field"><label>Показывать плавающий виджет в чате</label>'
+    html += '<div class="lotto-field"><label>Показывать виджет в чате</label>'
         + '<input id="lotto-widget-enabled" type="checkbox" ' + (s.widgetEnabled ? 'checked' : '') + ' /></div>';
 
     html += '<div class="lotto-buttons">'
@@ -335,7 +344,7 @@ function renderUI() {
         save();
         refreshPrompt();
         renderPreview();
-        renderWidget();
+        renderFab();
     });
 
     $('#lotto-players-box').on('change', 'input[name="lotto-me"]', function () {
@@ -343,7 +352,7 @@ function renderUI() {
         s.players.forEach((p, i) => { p.isMe = $('#lotto-me-' + i).prop('checked'); });
         save();
         renderPreview();
-        renderWidget();
+        renderFab();
     });
 
     $('#lotto-cards-per-player').on('change', function () {
@@ -362,7 +371,7 @@ function renderUI() {
         const s = getSettings();
         s.widgetEnabled = !!$(this).prop('checked');
         save();
-        renderWidget();
+        renderFab();
     });
 
     $('#lotto-btn-new').on('click', startGame);
@@ -370,86 +379,227 @@ function renderUI() {
     $('#lotto-btn-end').on('click', endGame);
 }
 
-// ---- Плавающий виджет ----
+// ---- Плавающий виджет: FAB + панель ----
+
+function vpW() { return window.visualViewport?.width || window.innerWidth; }
+function vpH() { return window.visualViewport?.height || window.innerHeight; }
+
+function clamp(v, mn, mx) { return Math.max(mn, Math.min(mx, v)); }
+function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+
+let lastFabDragTs = 0;
+
+function clampFabPos(left, top) {
+    return {
+        left: clamp(left, FAB_MARGIN, Math.max(FAB_MARGIN, vpW() - FAB_SIZE - FAB_MARGIN)),
+        top: clamp(top, FAB_MARGIN, Math.max(FAB_MARGIN, vpH() - FAB_SIZE - FAB_MARGIN)),
+    };
+}
+
+function applyFabPosition() {
+    const el = document.getElementById('lotto_fab');
+    if (!el) return;
+    el.style.right = el.style.bottom = 'auto';
+    try {
+        const raw = localStorage.getItem(FAB_POS_KEY);
+        if (!raw) { setFabDefault(); return; }
+        const pos = JSON.parse(raw);
+        let left, top;
+        if (typeof pos.x === 'number') {
+            left = Math.round(pos.x * (vpW() - FAB_SIZE - FAB_MARGIN * 2)) + FAB_MARGIN;
+            top = Math.round(pos.y * (vpH() - FAB_SIZE - FAB_MARGIN * 2)) + FAB_MARGIN;
+        } else if (typeof pos.left === 'number') {
+            left = pos.left; top = pos.top;
+        } else { setFabDefault(); return; }
+        const c = clampFabPos(left, top);
+        el.style.left = c.left + 'px';
+        el.style.top = c.top + 'px';
+    } catch { setFabDefault(); }
+}
+
+function saveFabPosPx(left, top) {
+    const c = clampFabPos(left, top);
+    const rx = Math.max(1, vpW() - FAB_SIZE - FAB_MARGIN * 2);
+    const ry = Math.max(1, vpH() - FAB_SIZE - FAB_MARGIN * 2);
+    try {
+        localStorage.setItem(FAB_POS_KEY, JSON.stringify({
+            x: clamp01((c.left - FAB_MARGIN) / rx), y: clamp01((c.top - FAB_MARGIN) / ry),
+            left: c.left, top: c.top,
+        }));
+    } catch {}
+}
+
+function setFabDefault() {
+    const el = document.getElementById('lotto_fab');
+    if (!el) return;
+    const left = clamp(vpW() - FAB_SIZE - FAB_MARGIN - 20, FAB_MARGIN, vpW() - FAB_SIZE - FAB_MARGIN);
+    const top = clamp(Math.round((vpH() - FAB_SIZE) / 2), FAB_MARGIN, vpH() - FAB_SIZE - FAB_MARGIN);
+    el.style.left = left + 'px'; el.style.top = top + 'px';
+    saveFabPosPx(left, top);
+}
 
 function myPlayer(s) {
     return s.players.find(p => p.isMe) || s.players[0] || null;
 }
 
-function ensureWidget() {
-    if ($('#lotto-widget').length) return;
-    const html = '' +
-        '<div id="lotto-widget" class="lotto-widget" style="display:none;">' +
-        '  <div class="lotto-widget-header">' +
-        '    <i class="fa-solid fa-dice"></i>' +
-        '    <span>Лото</span>' +
-        '    <button id="lotto-widget-hide" class="lotto-widget-hide" title="Скрыть виджет (включить можно в настройках)">✕</button>' +
-        '  </div>' +
-        '  <div class="lotto-widget-body"></div>' +
-        '</div>';
-    $('body').append(html);
+function ensureFab() {
+    if ($('#lotto_fab').length) return;
+    $('body').append(
+        '<div id="lotto_fab">' +
+        '  <button type="button" id="lotto_fab_btn" title="Лото">🎲</button>' +
+        '  <span id="lotto_fab_count">0</span>' +
+        '</div>'
+    );
 
-    // Перетаскивание за шапку (jQuery UI + touch-punch для телефона).
-    try {
-        $('#lotto-widget').draggable({ handle: '.lotto-widget-header', containment: 'window' });
-    } catch (e) { /* без перетаскивания, если UI недоступен */ }
-
-    $('#lotto-widget-hide').on('click', function () {
-        const s = getSettings();
-        s.widgetEnabled = false;
-        save();
-        $('#lotto-widget-enabled').prop('checked', false);
-        renderWidget();
+    $('#lotto_fab_btn').on('click', ev => {
+        if (Date.now() - lastFabDragTs < 350) { ev.preventDefault(); return; }
+        openPanel(!$('#lotto_panel').hasClass('lotto-open'));
     });
+
+    initFabDrag();
+    applyFabPosition();
 }
 
-function renderWidget() {
-    const s = getSettings();
-    ensureWidget();
-    const $w = $('#lotto-widget');
-    const $body = $('#lotto-widget .lotto-widget-body').empty();
+function initFabDrag() {
+    const fab = document.getElementById('lotto_fab');
+    const handle = document.getElementById('lotto_fab_btn');
+    if (!fab || !handle || fab.dataset.dragInit === '1') return;
+    fab.dataset.dragInit = '1';
 
-    if (!s.widgetEnabled) {
-        $w.hide();
-        return;
+    let sx, sy, sl, st, moved = false;
+    const THRESH = 6;
+
+    const onMove = (ev) => {
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (!moved && Math.abs(dx) + Math.abs(dy) > THRESH) { moved = true; fab.classList.add('lotto-dragging'); }
+        if (!moved) return;
+        const p = clampFabPos(sl + dx, st + dy);
+        fab.style.left = p.left + 'px'; fab.style.top = p.top + 'px';
+        fab.style.right = fab.style.bottom = 'auto';
+        ev.preventDefault(); ev.stopPropagation();
+    };
+
+    const onEnd = (ev) => {
+        try { handle.releasePointerCapture(ev.pointerId); } catch {}
+        document.removeEventListener('pointermove', onMove, { passive: false });
+        document.removeEventListener('pointerup', onEnd);
+        document.removeEventListener('pointercancel', onEnd);
+        if (moved) {
+            saveFabPosPx(parseInt(fab.style.left) || 0, parseInt(fab.style.top) || 0);
+            lastFabDragTs = Date.now();
+        }
+        moved = false; fab.classList.remove('lotto-dragging');
+    };
+
+    handle.addEventListener('pointerdown', (ev) => {
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        const curL = parseInt(fab.style.left) || (vpW() - FAB_SIZE - FAB_MARGIN - 20);
+        const curT = parseInt(fab.style.top) || Math.round((vpH() - FAB_SIZE) / 2);
+        const p = clampFabPos(curL, curT);
+        fab.style.left = p.left + 'px'; fab.style.top = p.top + 'px';
+        fab.style.right = fab.style.bottom = 'auto';
+        sx = ev.clientX; sy = ev.clientY; sl = p.left; st = p.top; moved = false;
+        try { handle.setPointerCapture(ev.pointerId); } catch {}
+        document.addEventListener('pointermove', onMove, { passive: false });
+        document.addEventListener('pointerup', onEnd, { passive: true });
+        document.addEventListener('pointercancel', onEnd, { passive: true });
+        ev.preventDefault();
+    }, { passive: false });
+
+    let resizeTimer = null;
+    const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(applyFabPosition, 200); };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(applyFabPosition, 350); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
+}
+
+function ensurePanel() {
+    if ($('#lotto_panel').length) return;
+    $('body').append(
+        '<div id="lotto_overlay" style="display:none"></div>' +
+        '<aside id="lotto_panel">' +
+        '  <header>' +
+        '    <div class="lotto-panel-top">' +
+        '      <div class="lotto-panel-title">🎲 Лото</div>' +
+        '      <button type="button" id="lotto_panel_close">✕</button>' +
+        '    </div>' +
+        '  </header>' +
+        '  <div class="lotto-panel-body" id="lotto_panel_body"></div>' +
+        '</aside>'
+    );
+
+    $('#lotto_overlay').on('click', () => openPanel(false));
+    $('#lotto_panel_close').on('click', () => openPanel(false));
+    $(document).on('keydown', (e) => {
+        if (e.key === 'Escape' && $('#lotto_panel').hasClass('lotto-open')) openPanel(false);
+    });
+
+    $(document)
+        .off('click.lotto_panel')
+        .on('click.lotto_panel', '#lotto_panel_btn_new', startGame)
+        .on('click.lotto_panel', '#lotto_panel_btn_draw', drawTurn)
+        .on('click.lotto_panel', '#lotto_panel_btn_end', endGame);
+}
+
+function openPanel(open) {
+    ensurePanel();
+    const panel = document.getElementById('lotto_panel');
+    if (open) {
+        renderPanelBody();
+        document.getElementById('lotto_overlay').style.display = 'block';
+        panel.classList.add('lotto-open');
+        panel.setAttribute('aria-hidden', 'false');
+    } else {
+        panel.classList.remove('lotto-open');
+        panel.setAttribute('aria-hidden', 'true');
+        document.getElementById('lotto_overlay').style.display = 'none';
     }
+}
 
+function renderPanelBody() {
+    const s = getSettings();
+    const $body = $('#lotto_panel_body').empty();
     const closed = drawnSet(s);
     const me = myPlayer(s);
 
     if (s.status !== 'playing') {
-        $body.append('<div class="lotto-widget-hint">Игра не начата.</div>');
-        $('<button class="menu_button lotto-widget-btn">Начать игру</button>')
-            .on('click', startGame)
+        $body.append('<div class="lotto-panel-hint">Игра не начата.</div>');
+        $('<button class="menu_button" id="lotto_panel_btn_new" style="width:100%;justify-content:center;">Новая игра</button>')
             .appendTo($body);
-        $w.show();
         return;
     }
 
-    const $status = $('<div class="lotto-widget-status"></div>');
-    $status.append('Выпало: ' + s.drawn.length + ' / 90');
+    const $status = $('<div class="lotto-panel-status"></div>');
+    $status.append('Выпало: ' + s.drawn.length + ' / 90 · в мешке: ' + s.bag.length);
     if (s.lastDraw.length) {
-        $status.append('<div class="lotto-widget-lastdraw">Бочонки: ' + s.lastDraw.join(', ') + '</div>');
+        $status.append('<div class="lotto-panel-lastdraw">Бочонки этого хода: ' + s.lastDraw.join(', ') + '</div>');
     }
     if (s.winners.length) {
-        $status.append('<div class="lotto-widget-win">🏆 '
+        $status.append('<div class="lotto-panel-win">🏆 '
             + s.winners.map(w => escapeHtml(w.player) + ' — ' + w.kind).join('; ') + '</div>');
     }
     $body.append($status);
 
     if (me) {
-        $body.append('<div class="lotto-widget-label">Ваши карточки (' + escapeHtml(me.name) + ')</div>');
+        $body.append('<div class="lotto-panel-label">Ваши карточки (' + escapeHtml(me.name) + ')</div>');
         me.cards.forEach(card => $body.append($(renderCardHTML(card, closed))));
     }
 
-    const $buttons = $('<div class="lotto-widget-buttons"></div>');
-    $('<button class="menu_button lotto-widget-btn">Вытянуть бочонки</button>')
-        .on('click', drawTurn).appendTo($buttons);
-    $('<button class="menu_button lotto-widget-btn">Завершить</button>')
-        .on('click', endGame).appendTo($buttons);
-    $body.append($buttons);
+    const $btns = $('<div class="lotto-panel-buttons"></div>');
+    $('<button class="menu_button" id="lotto_panel_btn_draw">Вытянуть бочонки</button>').appendTo($btns);
+    $('<button class="menu_button" id="lotto_panel_btn_end">Завершить</button>').appendTo($btns);
+    $body.append($btns);
+}
 
-    $w.show();
+function renderFab() {
+    const s = getSettings();
+    ensureFab();
+    applyFabPosition();
+    if (!s.widgetEnabled) { $('#lotto_fab').hide(); return; }
+    $('#lotto_fab').show();
+    const badge = s.status === 'playing' ? s.drawn.length : '';
+    $('#lotto_fab_count').text(badge);
+    $('#lotto_fab_count').css('display', badge === '' ? 'none' : 'flex');
 }
 
 // ---- Инициализация ----
@@ -462,7 +612,7 @@ jQuery(async () => {
     if (typeof eventSource?.on === 'function') {
         eventSource.on(event_types.APP_READY, () => {
             renderUI();
-            renderWidget();
+            renderFab();
         });
         eventSource.on(event_types.CHAT_CHANGED, () => {
             // Состояние игры глобально, не привязано к чату.
@@ -471,6 +621,6 @@ jQuery(async () => {
 
     if ($('#extensions_settings').length) {
         renderUI();
-        renderWidget();
+        renderFab();
     }
 });
