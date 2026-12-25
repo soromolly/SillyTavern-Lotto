@@ -1,0 +1,30 @@
+.lotto-card {
+    border-collapse: collapse;
+    margin: 6px 0;
+}
+.lotto-card td {
+    border: 1px solid #555;
+    width: 28px;
+    height: 28px;
+    text-align: center;
+    font-weight: 600;
+}
+.lotto-num {
+    background: #1b1b1b;
+    color: #eee;
+}
+.lotto-empty {
+    background: transparent;
+}
+.lotto-closed {
+    background: #4a7a4a;
+    color: #fff;
+}
+.lotto-player {
+    margin: 8px 0 4px;
+    font-weight: 700;
+}
+.lotto-preview {
+    max-height: 60vh;
+    overflow-y: auto;
+}

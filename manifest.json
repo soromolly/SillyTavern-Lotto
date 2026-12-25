@@ -1,0 +1,11 @@
+{
+    "display_name": "Лото (настольные игры)",
+    "loading_order": 100,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "soromolly",
+    "version": "0.1.0",
+    "description": "Настольные игры в ролевой: русское лото с честной генерацией карточек и бочонков."
+}
