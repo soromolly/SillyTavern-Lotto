@@ -17,11 +17,29 @@ const FAB_POS_KEY = 'lotto_fab_pos';
 const FAB_MARGIN = 8;
 const FAB_SIZE = 56;
 
+// Условие победы: 'row' — первый ряд, 'twoRows' — два ряда, 'full' — квартира.
+const WIN_CONDITIONS = {
+    row: { ru: 'Первый ряд (короткая)', en: 'first to close one row on a card (5 numbers)' },
+    twoRows: { ru: 'Два ряда (средняя)', en: 'first to close two rows on one card (10 numbers)' },
+    full: { ru: 'Полная карточка (квартира)', en: 'first to fully close a card (all 15 numbers)' },
+};
+
+const WIN_KIND = {
+    row: { ru: 'ряд', en: 'one row' },
+    two_rows: { ru: 'два ряда', en: 'two rows' },
+    full: { ru: 'квартира', en: 'full card' },
+};
+
+function winKindRu(kind) {
+    return (WIN_KIND[kind] && WIN_KIND[kind].ru) || kind;
+}
+
 function defaultSettings() {
     return {
         players: [],        // [{ name: string, cards: [[3×9], ...], isMe: bool }]
         cardsPerPlayer: 1,  // 1..5
         barrelsPerDraw: 3,  // 1..10
+        winCondition: 'full', // 'row' | 'twoRows' | 'full'
         widgetEnabled: true,
         bag: [],            // оставшиеся бочонки 1..90
         drawn: [],          // все выпавшие бочонки по порядку
@@ -35,7 +53,9 @@ function getSettings() {
     if (!extension_settings[EXTENSION_NAME]) {
         extension_settings[EXTENSION_NAME] = defaultSettings();
     }
-    return extension_settings[EXTENSION_NAME];
+    const s = extension_settings[EXTENSION_NAME];
+    if (!s.winCondition) s.winCondition = 'full';
+    return s;
 }
 
 function save() {
@@ -83,18 +103,18 @@ function cardStatus(card, closed) {
 
 function checkWinners(s) {
     const closed = drawnSet(s);
+    const cond = s.winCondition || 'full';
     const wins = [];
     for (const p of s.players) {
         for (let ci = 0; ci < p.cards.length; ci++) {
             const st = cardStatus(p.cards[ci], closed);
-            if (st.full) {
-                wins.push({ player: p.name, kind: 'квартира', card: ci });
-            } else {
-                st.rows.forEach((closedRow, ri) => {
-                    if (closedRow) {
-                        wins.push({ player: p.name, kind: 'ряд', card: ci, row: ri });
-                    }
-                });
+            const closedRows = st.rows.filter(Boolean).length;
+            if (cond === 'full' && st.full) {
+                wins.push({ player: p.name, kind: 'full', card: ci });
+            } else if (cond === 'twoRows' && closedRows >= 2) {
+                wins.push({ player: p.name, kind: 'two_rows', card: ci });
+            } else if (cond === 'row' && closedRows >= 1) {
+                wins.push({ player: p.name, kind: 'row', card: ci });
             }
         }
     }
@@ -116,35 +136,37 @@ function buildPrompt() {
     if (s.status !== 'playing' || s.players.length === 0) return '';
 
     const closed = drawnSet(s);
-    let lines = [];
-    lines.push('[НАСТОЛЬНАЯ ИГРА: РУССКОЕ ЛОТО]');
-    lines.push('Идёт игра. В [скобках] — закрытые числа, «·» — пустая клетка.');
+    const cond = WIN_CONDITIONS[s.winCondition] || WIN_CONDITIONS.full;
+    const lines = [];
+    lines.push('[TABLE GAME: RUSSIAN LOTTO]');
+    lines.push('A game is in progress. Closed numbers are in [brackets]; empty cells are marked "·".');
+    lines.push('Win condition: ' + cond.en + '.');
 
     if (s.lastDraw.length) {
-        lines.push('Выпавшие бочонки за этот ход: ' + s.lastDraw.join(', '));
+        lines.push('Barrels drawn this turn: ' + s.lastDraw.join(', '));
     }
     if (s.drawn.length) {
-        lines.push('Все выпавшие бочонки: ' + s.drawn.join(', ') + ' (' + s.drawn.length + ' из 90)');
+        lines.push('Barrels drawn so far (' + s.drawn.length + ' of 90): ' + s.drawn.join(', '));
     }
 
     for (const p of s.players) {
         lines.push('');
-        lines.push('Игрок: ' + p.name);
+        lines.push('Player: ' + p.name);
         p.cards.forEach((card, i) => {
-            lines.push('  Карточка ' + (i + 1) + ':');
+            lines.push('  Card ' + (i + 1) + ':');
             cardToPromptText(card, closed).split('\n').forEach(row => lines.push('    ' + row));
         });
     }
 
     if (s.winners.length) {
-        const desc = s.winners.map(w => w.player + ' закрыл(а) ' + w.kind).join('; ');
+        const desc = s.winners.map(w => w.player + ' — ' + ((WIN_KIND[w.kind] && WIN_KIND[w.kind].en) || w.kind)).join('; ');
         lines.push('');
-        lines.push('[ПОБЕДА] ' + desc + '.');
+        lines.push('[WINNER] ' + desc + '.');
     }
 
     lines.push('');
-    lines.push('Отыгрывай реакцию персонажей на выпавшие бочонки и на закрытие чисел. '
-        + 'Числа, карточки и победителей определяет расширение — не выдумывай свои бочонки.');
+    lines.push('Roleplay the characters reacting to the drawn barrels and to their cards filling up. '
+        + 'The extension decides the numbers, cards and winners — do not invent barrels or outcomes.');
 
     return lines.join('\n');
 }
@@ -170,6 +192,7 @@ function startGame() {
     s.players.forEach((p, i) => { p.isMe = (i === meIdx); });
     s.cardsPerPlayer = Math.min(Math.max(parseInt($('#lotto-cards-per-player').val(), 10) || 1, 1), MAX_CARDS);
     s.barrelsPerDraw = Math.min(Math.max(parseInt($('#lotto-barrels-per-draw').val(), 10) || 1, 1), MAX_BARRELS);
+    s.winCondition = $('#lotto-win-condition').val() || 'full';
 
     for (const p of s.players) {
         p.cards = [];
@@ -276,7 +299,7 @@ function renderPreview() {
     }
     if (s.winners.length) {
         $status.append('<div class="lotto-win">Победа: '
-            + s.winners.map(w => escapeHtml(w.player) + ' — ' + w.kind).join('; ') + '</div>');
+            + s.winners.map(w => escapeHtml(w.player) + ' — ' + winKindRu(w.kind)).join('; ') + '</div>');
     }
     $prev.append($status);
 
@@ -317,6 +340,14 @@ function renderUI() {
         + '<select id="lotto-barrels-per-draw" class="text_pole">';
     for (let i = 1; i <= MAX_BARRELS; i++) {
         html += '<option value="' + i + '"' + (s.barrelsPerDraw === i ? ' selected' : '') + '>' + i + '</option>';
+    }
+    html += '</select></div>';
+
+    html += '<div class="lotto-field"><label>Игра до</label>'
+        + '<select id="lotto-win-condition" class="text_pole">';
+    for (const key of Object.keys(WIN_CONDITIONS)) {
+        html += '<option value="' + key + '"' + (s.winCondition === key ? ' selected' : '') + '>'
+            + WIN_CONDITIONS[key].ru + '</option>';
     }
     html += '</select></div>';
 
@@ -378,6 +409,16 @@ function renderUI() {
         const s = getSettings();
         s.barrelsPerDraw = Math.min(Math.max(parseInt($(this).val(), 10) || 1, 1), MAX_BARRELS);
         save();
+    });
+
+    $('#lotto-win-condition').on('change', function () {
+        const s = getSettings();
+        s.winCondition = $(this).val() || 'full';
+        save();
+        if (s.status === 'playing') { checkWinners(s); }
+        refreshPrompt();
+        renderPreview();
+        renderFab();
     });
 
     $('#lotto-widget-enabled').on('change', function () {
@@ -598,7 +639,7 @@ function renderPanelBody() {
     }
     if (s.winners.length) {
         $status.append('<div class="lotto-panel-win">🏆 '
-            + s.winners.map(w => escapeHtml(w.player) + ' — ' + w.kind).join('; ') + '</div>');
+            + s.winners.map(w => escapeHtml(w.player) + ' — ' + winKindRu(w.kind)).join('; ') + '</div>');
     }
     $body.append($status);
 
