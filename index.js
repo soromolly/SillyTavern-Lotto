@@ -66,6 +66,11 @@ function getSettings() {
     }
     const s = extension_settings[EXTENSION_NAME];
     if (!s.winCondition) s.winCondition = 'full';
+    // Бэкфилл: старые сохранения хранили победителей без номера места.
+    if (s.winners && s.winners.length && s.winners.some(w => typeof w.place !== 'number')) {
+        s.winners = recomputeWinners(s);
+        save();
+    }
     return s;
 }
 
