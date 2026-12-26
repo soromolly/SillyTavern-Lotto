@@ -6,6 +6,6 @@
     "js": "index.js",
     "css": "style.css",
     "author": "soromolly",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "description": "Настольные игры в ролевой: русское лото с честной генерацией карточек и бочонков."
 }

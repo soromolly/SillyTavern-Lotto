@@ -279,3 +279,9 @@
     flex: 1;
     justify-content: center;
 }
+
+#lotto-extension-container .lotto-buttons button:disabled,
+.lotto-panel-buttons button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}

@@ -57,6 +57,7 @@ function defaultSettings() {
         lastDraw: [],       // бочонки, выпавшие в последний ход
         status: 'idle',     // 'idle' | 'playing'
         winners: [],        // сообщения о победах
+        drawHistory: [],    // история ходов: массивы бочонков по ходам (для отката)
     };
 }
 
@@ -69,6 +70,12 @@ function getSettings() {
     // Бэкфилл: старые сохранения хранили победителей без номера места.
     if (s.winners && s.winners.length && s.winners.some(w => typeof w.place !== 'number')) {
         s.winners = recomputeWinners(s);
+        save();
+    }
+    // Бэкфилл: история ходов для отката (старые сохранения знают только последний ход).
+    if (!Array.isArray(s.drawHistory)) {
+        s.drawHistory = [];
+        if (Array.isArray(s.lastDraw) && s.lastDraw.length) s.drawHistory.push(s.lastDraw.slice());
         save();
     }
     return s;
@@ -102,6 +109,8 @@ function drawBarrels(s) {
     s.bag = s.bag.slice(n);
     s.drawn = s.drawn.concat(drawn);
     s.lastDraw = drawn;
+    if (!Array.isArray(s.drawHistory)) s.drawHistory = [];
+    s.drawHistory.push(drawn.slice());
     return drawn;
 }
 
@@ -250,6 +259,7 @@ function startGame() {
     s.drawn = [];
     s.lastDraw = [];
     s.winners = [];
+    s.drawHistory = [];
     s.status = 'playing';
     save();
     refreshPrompt();
@@ -268,11 +278,33 @@ function drawTurn() {
     renderAll();
 }
 
+function undoTurn() {
+    const s = getSettings();
+    if (s.status !== 'playing') return;
+    if (!Array.isArray(s.drawHistory)) s.drawHistory = [];
+    const last = s.drawHistory.pop();
+    if (!last || last.length === 0) {
+        toastr.info('Нечего откатывать — ходов ещё не было', 'Лото');
+        return;
+    }
+    // Убираем бочонки этого хода из выпавших.
+    s.drawn = s.drawn.slice(0, s.drawn.length - last.length);
+    // Возвращаем их в мешок и перемешиваем, чтобы следующий ход был другим.
+    s.bag = shuffle(last.concat(s.bag));
+    s.lastDraw = s.drawHistory.length ? s.drawHistory[s.drawHistory.length - 1].slice() : [];
+    checkWinners(s);
+    save();
+    refreshPrompt();
+    renderAll();
+    toastr.info('Ход откачен — бочонки возвращены в мешок', 'Лото');
+}
+
 function endGame() {
     const s = getSettings();
     s.status = 'idle';
     s.lastDraw = [];
     s.winners = [];
+    s.drawHistory = [];
     save();
     refreshPrompt();
     renderAll();
@@ -409,6 +441,7 @@ function renderUI() {
     html += '<div class="lotto-buttons">'
         + '<button id="lotto-btn-new" class="menu_button type_primary">Новая игра</button>'
         + '<button id="lotto-btn-draw" class="menu_button">Потянуть бочонки</button>'
+        + '<button id="lotto-btn-undo" class="menu_button">Откатить ход</button>'
         + '<button id="lotto-btn-end" class="menu_button">Завершить игру</button>'
         + '</div>';
 
@@ -482,6 +515,7 @@ function renderUI() {
 
     $('#lotto-btn-new').on('click', startGame);
     $('#lotto-btn-draw').on('click', drawTurn);
+    $('#lotto-btn-undo').on('click', undoTurn);
     $('#lotto-btn-end').on('click', endGame);
 }
 
@@ -651,6 +685,7 @@ function ensurePanel() {
         .off('click.lotto_panel')
         .on('click.lotto_panel', '#lotto_panel_btn_new', startGame)
         .on('click.lotto_panel', '#lotto_panel_btn_draw', drawTurn)
+        .on('click.lotto_panel', '#lotto_panel_btn_undo', undoTurn)
         .on('click.lotto_panel', '#lotto_panel_btn_end', endGame);
 }
 
@@ -703,6 +738,9 @@ function renderPanelBody() {
 
     const $btns = $('<div class="lotto-panel-buttons"></div>');
     $('<button class="menu_button" id="lotto_panel_btn_draw">Вытянуть бочонки</button>').appendTo($btns);
+    const $undo = $('<button class="menu_button" id="lotto_panel_btn_undo">Откатить ход</button>');
+    if (!Array.isArray(s.drawHistory) || s.drawHistory.length === 0) $undo.prop('disabled', true);
+    $undo.appendTo($btns);
     $('<button class="menu_button" id="lotto_panel_btn_end">Завершить</button>').appendTo($btns);
     $body.append($btns);
 }
